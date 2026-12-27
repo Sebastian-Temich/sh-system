@@ -72,6 +72,24 @@ MOCK
   [ "$(jq -r .wynik.zrodlo <<<"$output")" = "$P" ]
 }
 
+@test "start: szablony poczty jako kopia, a nie dowiazanie; po zmianie nowa tresc" {
+  mkdir -p supabase/templates
+  printf 'kod 1\n' >supabase/templates/kod.html
+  run --separate-stderr "$SHCTL" db start --projekt demo --json
+  echo "$output $stderr"
+  [ "$status" -eq 0 ]
+  kopia="$SH_DIR/stan/db/demo/supabase"
+  [ -d "$kopia/templates" ]
+  [ ! -L "$kopia/templates" ]
+  [ ! -L "$kopia/templates/kod.html" ]
+  [ "$(cat "$kopia/templates/kod.html")" = "kod 1" ]
+  [ -L "$kopia/migrations" ]
+  printf 'kod 2\n' >supabase/templates/kod.html
+  run --separate-stderr "$SHCTL" db reset --projekt demo --json
+  [ "$status" -eq 0 ]
+  [ "$(cat "$kopia/templates/kod.html")" = "kod 2" ]
+}
+
 @test "start: dzialajacy stack zostaje, bez drugiego supabase start; status w tekscie" {
   touch "$T/db-dziala"
   run --separate-stderr "$SHCTL" db start --projekt demo

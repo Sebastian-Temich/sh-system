@@ -3,8 +3,8 @@
 # git push), więc worker sprawdza migracje i pgTAP na żywej bazie tą komendą; CI zostaje drugim
 # sprawdzeniem. Tylko baza lokalna:
 # - CLI dostaje kopię roboczą $SH_DIR/stan/db/NAZWA/supabase: config.toml z portami bloku projektu w
-#   porty.md, project_id = NAZWA i bez analytics, reszta katalogu supabase/ jako dowiązania, bez .temp (powiązanie z
-#   chmurą) i plików .env; pliki repo zostają nietknięte;
+#   porty.md, project_id = NAZWA i bez analytics, templates/ jako kopia, reszta katalogu supabase/ jako dowiązania,
+#   bez .temp (powiązanie z chmurą) i plików .env; pliki repo zostają nietknięte;
 # - odmowa, gdy supabase/ jest powiązany z projektem w chmurze (supabase/.temp/project-ref), gdy projekt
 #   nie ma bloku w porty.md, albo gdy adres API nie jest lokalny;
 # - CLI działa w czystym środowisku (env -i, bez SUPABASE_ACCESS_TOKEN i innych zmiennych) i zawsze z
@@ -45,7 +45,8 @@ db_sprawdz_lokalny() {
   esac
 }
 
-# Kopia robocza dla --workdir: config.toml z portami bloku, reszta supabase/ jako dowiązania.
+# Kopia robocza dla --workdir: config.toml z portami bloku, reszta supabase/ jako dowiązania. Szablony
+# poczty są kopiowane: CLI odrzuca content_path, który przez dowiązanie wychodzi poza --workdir.
 db_kopia() {
   local e n
   rm -rf "$DB_KAT/supabase"
@@ -54,6 +55,10 @@ db_kopia() {
     [ -e "$e" ] || continue
     n="$(basename "$e")"
     case "$n" in config.toml | .temp | .branches | .env | .env.*) continue ;; esac
+    if [ "$n" = templates ]; then
+      cp -R "$e" "$DB_KAT/supabase/$n"
+      continue
+    fi
     ln -s "$e" "$DB_KAT/supabase/$n"
   done
   cp "$DB_ZRODLO/supabase/config.toml" "$DB_KAT/supabase/config.toml"

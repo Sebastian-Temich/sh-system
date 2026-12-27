@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-27 (shctl db: szablony poczty)
+
+- `shctl db`: katalog `supabase/templates/` trafia do kopii roboczej jako kopia, a nie dowiązanie. Supabase CLI odrzucał `content_path` szablonu poczty (`resolves outside the project root`), więc `start` i `status` nie działały w projekcie z własnymi szablonami, a komunikat mówił tylko „nie działa”. Reszta `supabase/` dalej jako dowiązania. Test w `db.bats`.
+
 ## 2026-11-13 (kolejny cykl M w projekcie: shctl cykl new)
 
 - Nowa komenda `shctl cykl new --nazwa NAZWA [--od ISO]`: kolejny cykl etapów trybu M w projekcie z zamkniętym cyklem (wszystkie etapy `done` albo `pominiety`). Dokumenty etapów poprzedniego cyklu przechodzą do `docs/cykle/POPRZEDNI/` z opisem `cykl.md`; zostają ADR, `06-zadania/index.md` i `00-analiza`. Etapy dostają świeże `DoD.md` (wersja z commita, który dodał plik; `todo`, iteracja 0), `konfiguracja.md` pola `cykl`, `cykl_od` i `zlecenie_od`, a „Dziennik etapów” nagłówki „### Cykl …”. Stare gałęzie `stage/ETAP` ze zmergowanym albo zamkniętym PR znikają z origin i lokalnie. Odmowa przy niezamkniętym etapie, otwartym PR etapu, gałęzi w worktree i niezacommitowanych zmianach.
