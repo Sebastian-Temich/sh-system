@@ -90,6 +90,30 @@ MOCK
   [ "$(cat "$kopia/templates/kod.html")" = "kod 2" ]
 }
 
+@test "start: funkcje i packages jako kopia, wiec import spoza supabase/ dziala; po zmianie nowa tresc" {
+  mkdir -p supabase/functions/api/trasy packages/kontrakt/src packages/kontrakt/node_modules/x
+  printf "import '../../../../packages/kontrakt/src/index.ts';\n" >supabase/functions/api/trasy/a.ts
+  printf 'wersja 1\n' >packages/kontrakt/src/index.ts
+  printf 'x\n' >packages/kontrakt/node_modules/x/index.js
+  printf 'SEKRET=1\n' >packages/kontrakt/.env.local
+  run --separate-stderr "$SHCTL" db start --projekt demo --json
+  echo "$output $stderr"
+  [ "$status" -eq 0 ]
+  kat="$SH_DIR/stan/db/demo"
+  [ -z "$(find "$kat/supabase/functions" "$kat/packages" -type l)" ]
+  [ "$(cat "$kat/supabase/functions/api/trasy/../../../../packages/kontrakt/src/index.ts")" = "wersja 1" ]
+  [ ! -e "$kat/packages/kontrakt/node_modules" ]
+  [ ! -e "$kat/packages/kontrakt/.env.local" ]
+  printf 'wersja 2\n' >packages/kontrakt/src/index.ts
+  run --separate-stderr "$SHCTL" db reset --projekt demo --json
+  [ "$status" -eq 0 ]
+  [ "$(cat "$kat/packages/kontrakt/src/index.ts")" = "wersja 2" ]
+  rm -r packages
+  run --separate-stderr "$SHCTL" db reset --projekt demo --json
+  [ "$status" -eq 0 ]
+  [ ! -e "$kat/packages" ]
+}
+
 @test "start: dzialajacy stack zostaje, bez drugiego supabase start; status w tekscie" {
   touch "$T/db-dziala"
   run --separate-stderr "$SHCTL" db start --projekt demo

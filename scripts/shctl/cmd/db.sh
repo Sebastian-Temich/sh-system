@@ -3,8 +3,8 @@
 # git push), więc worker sprawdza migracje i pgTAP na żywej bazie tą komendą; CI zostaje drugim
 # sprawdzeniem. Tylko baza lokalna:
 # - CLI dostaje kopię roboczą $SH_DIR/stan/db/NAZWA/supabase: config.toml z portami bloku projektu w
-#   porty.md, project_id = NAZWA i bez analytics, templates/ jako kopia, reszta katalogu supabase/ jako dowiązania,
-#   bez .temp (powiązanie z chmurą) i plików .env; pliki repo zostają nietknięte;
+#   porty.md, project_id = NAZWA i bez analytics, templates/, functions/ i packages/ projektu jako kopie, reszta
+#   katalogu supabase/ jako dowiązania, bez .temp (powiązanie z chmurą) i plików .env; pliki repo zostają nietknięte;
 # - odmowa, gdy supabase/ jest powiązany z projektem w chmurze (supabase/.temp/project-ref), gdy projekt
 #   nie ma bloku w porty.md, albo gdy adres API nie jest lokalny;
 # - CLI działa w czystym środowisku (env -i, bez SUPABASE_ACCESS_TOKEN i innych zmiennych) i zawsze z
@@ -46,21 +46,23 @@ db_sprawdz_lokalny() {
 }
 
 # Kopia robocza dla --workdir: config.toml z portami bloku, reszta supabase/ jako dowiązania. Szablony
-# poczty są kopiowane: CLI odrzuca content_path, który przez dowiązanie wychodzi poza --workdir.
+# poczty są kopiowane: CLI odrzuca content_path, który przez dowiązanie wychodzi poza --workdir. Funkcje
+# też: importy względne spoza supabase/ (../../../packages/…) liczą się od --workdir, więc obok trafia
+# kopia packages/ projektu. Bez niej API w edge-runtime nie wstaje, choć baza działa (redacta, 2026-12-29).
+# Zmiana kodu funkcji działa po shctl db stop i start.
 db_kopia() {
   local e n
-  rm -rf "$DB_KAT/supabase"
+  rm -rf "$DB_KAT/supabase" "$DB_KAT/packages"
   mkdir -p "$DB_KAT/supabase"
   for e in "$DB_ZRODLO"/supabase/* "$DB_ZRODLO"/supabase/.[!.]*; do
     [ -e "$e" ] || continue
     n="$(basename "$e")"
     case "$n" in config.toml | .temp | .branches | .env | .env.*) continue ;; esac
-    if [ "$n" = templates ]; then
-      cp -R "$e" "$DB_KAT/supabase/$n"
-      continue
-    fi
-    ln -s "$e" "$DB_KAT/supabase/$n"
+    case "$n" in templates | functions) cp -R "$e" "$DB_KAT/supabase/$n" ;; *) ln -s "$e" "$DB_KAT/supabase/$n" ;; esac
   done
+  if [ -d "$DB_ZRODLO/supabase/functions" ] && [ -d "$DB_ZRODLO/packages" ]; then
+    tar -C "$DB_ZRODLO" --exclude node_modules --exclude '.env*' -cf - packages | tar -C "$DB_KAT" -xf -
+  fi
   cp "$DB_ZRODLO/supabase/config.toml" "$DB_KAT/supabase/config.toml"
   porty_do_configu "$DB_KAT" "$PROJEKT" "$DB_BAZA"
   # Logflare i vector (logi) na macOS nie dochodzą do stanu healthy i przerywają start (test
