@@ -577,12 +577,13 @@ Porty: blok projektu z /Users/Shared/sh/porty.md (API X21, DB X22, Studio X23, M
 dostaje kopię roboczą /Users/Shared/sh/stan/db/NAZWA/supabase: config.toml z portami bloku i
 project_id = NAZWA, bez analytics (logflare i vector), templates/, functions/ i packages/ projektu
 jako kopie (zmiana kodu funkcji działa po następnym start, przy działającym stacku po stop i start),
-reszta supabase/ jako dowiązania. Pliki projektu zostają bez zmian.
+reszta supabase/ jako dowiązania. Kopie odświeża w miejscu, bez podmiany katalogów, bo Docker ma je
+zamontowane. Pliki projektu zostają bez zmian.
 
 Odmowa (kod 4): supabase/ powiązany z chmurą (supabase/.temp/project-ref po supabase link), adres API
 spoza bloku projektu, działający stack innego projektu SH (jeden naraz), zajęty port bloku, trwająca
 inna komenda db tego projektu, reset/migrate/test przy zatrzymanym stacku. Kod 3: brak
-supabase/config.toml, bloku w porty.md, supabase albo Dockera.
+supabase/config.toml, bloku w porty.md, supabase, rsync albo Dockera.
 Nigdy nie używa poświadczeń chmury: CLI w czystym środowisku (bez SUPABASE_ACCESS_TOKEN i innych
 zmiennych sesji), bez plików .env z supabase/, zawsze z --local, nigdy z --linked ani --db-url.
 Wyjście Supabase CLI idzie na stderr. Limit czasu jednej komendy CLI: SHCTL_DB_TIMEOUT (900 s).

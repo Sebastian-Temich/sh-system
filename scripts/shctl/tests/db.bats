@@ -114,6 +114,47 @@ MOCK
   [ ! -e "$kat/packages" ]
 }
 
+@test "start i stop: katalogi kopii zostaja te same (Docker ma je zamontowane), znikaja tylko usuniete pliki" {
+  mkdir -p supabase/functions/api packages/silnik/src
+  printf 'a\n' >supabase/functions/api/index.ts
+  printf 'wersja 1\n' >packages/silnik/src/tekst.ts
+  printf 'stary\n' >packages/silnik/src/stary.ts
+  run --separate-stderr "$SHCTL" db start --projekt demo --json
+  [ "$status" -eq 0 ]
+  kat="$SH_DIR/stan/db/demo"
+  katalogi() { ls -di "$kat" "$kat/supabase" "$kat/supabase/functions" "$kat/supabase/functions/api" "$kat/packages" "$kat/packages/silnik" "$kat/packages/silnik/src"; }
+  przed="$(katalogi)"
+  plik_przed="$(ls -i "$kat/supabase/functions/api/index.ts")"
+  touch supabase/functions/api/index.ts
+  printf 'wersja 2\n' >packages/silnik/src/tekst.ts
+  rm packages/silnik/src/stary.ts
+  touch "$T/db-dziala"
+  run --separate-stderr "$SHCTL" db stop --projekt demo --json
+  [ "$status" -eq 0 ]
+  run --separate-stderr "$SHCTL" db start --projekt demo --json
+  [ "$status" -eq 0 ]
+  [ "$(katalogi)" = "$przed" ]
+  [ "$(ls -i "$kat/supabase/functions/api/index.ts")" = "$plik_przed" ]
+  [ "$(cat "$kat/packages/silnik/src/tekst.ts")" = "wersja 2" ]
+  [ ! -e "$kat/packages/silnik/src/stary.ts" ]
+}
+
+@test "start: usuniety plik z supabase/ znika z kopii, a katalog CLI nie przyjmuje dowiazania do srodka" {
+  mkdir -p supabase/snippets
+  printf 'x\n' >supabase/dodatek.sql
+  run --separate-stderr "$SHCTL" db start --projekt demo --json
+  [ "$status" -eq 0 ]
+  kat="$SH_DIR/stan/db/demo/supabase"
+  [ -L "$kat/dodatek.sql" ]
+  rm supabase/dodatek.sql "$kat/snippets"
+  mkdir "$kat/snippets"
+  run --separate-stderr "$SHCTL" db stop --projekt demo --json
+  [ "$status" -eq 0 ]
+  [ ! -L "$kat/dodatek.sql" ]
+  [ -L "$kat/snippets" ]
+  [ ! -e "supabase/snippets/snippets" ]
+}
+
 @test "start: dzialajacy stack zostaje, bez drugiego supabase start; status w tekscie" {
   touch "$T/db-dziala"
   run --separate-stderr "$SHCTL" db start --projekt demo

@@ -45,23 +45,49 @@ db_sprawdz_lokalny() {
   esac
 }
 
+# Kopia katalogu $1 w $2, odświeżana w miejscu: katalogi zostają te same, zmieniają się tylko pliki z inną
+# treścią. Bez źródła kopia znika. node_modules i .env* nigdy nie trafiają do kopii.
+db_odswiez() {
+  if [ ! -d "$1" ]; then
+    rm -rf "$2"
+    return 0
+  fi
+  if [ -L "$2" ] || { [ -e "$2" ] && [ ! -d "$2" ]; }; then rm -f "$2"; fi
+  mkdir -p "$2"
+  rsync -a --checksum --delete --delete-excluded --exclude node_modules --exclude '.env*' "$1/" "$2/" ||
+    die "$E_WYKONANIE" "nie udało się odświeżyć kopii $2"
+}
+
 # Kopia robocza dla --workdir: config.toml z portami bloku, reszta supabase/ jako dowiązania. Szablony
 # poczty są kopiowane: CLI odrzuca content_path, który przez dowiązanie wychodzi poza --workdir. Funkcje
 # też: importy względne spoza supabase/ (../../../packages/…) liczą się od --workdir, więc obok trafia
 # kopia packages/ projektu. Bez niej API w edge-runtime nie wstaje, choć baza działa (redacta, 2026-12-29).
-# Zmiana kodu funkcji działa po shctl db stop i start.
+# Tych katalogów nie usuwamy i nie tworzymy od nowa: edge-runtime ma je zamontowane, także przy shctl db stop,
+# a Docker Desktop nie widział podmienionego katalogu i start kończył się „must be a directory” (redacta,
+# 2026-12-31). Zmiana kodu funkcji działa po shctl db stop i start.
 db_kopia() {
   local e n
-  rm -rf "$DB_KAT/supabase" "$DB_KAT/packages"
   mkdir -p "$DB_KAT/supabase"
+  # Dowiązania do rzeczy, których projekt już nie ma.
+  for e in "$DB_KAT"/supabase/* "$DB_KAT"/supabase/.[!.]*; do
+    [ -L "$e" ] || continue
+    n="$(basename "$e")"
+    [ -e "$DB_ZRODLO/supabase/$n" ] || rm -f "$e"
+  done
   for e in "$DB_ZRODLO"/supabase/* "$DB_ZRODLO"/supabase/.[!.]*; do
     [ -e "$e" ] || continue
     n="$(basename "$e")"
-    case "$n" in config.toml | .temp | .branches | .env | .env.*) continue ;; esac
-    case "$n" in templates | functions) cp -R "$e" "$DB_KAT/supabase/$n" ;; *) ln -s "$e" "$DB_KAT/supabase/$n" ;; esac
+    case "$n" in config.toml | .temp | .branches | .env | .env.* | templates | functions) continue ;; esac
+    # Zwykły katalog o tej nazwie (np. snippets) założyło CLI; ln wstawiłoby dowiązanie do jego środka.
+    [ -L "$DB_KAT/supabase/$n" ] || rm -rf "${DB_KAT:?}/supabase/$n"
+    ln -sfn "$e" "$DB_KAT/supabase/$n"
   done
-  if [ -d "$DB_ZRODLO/supabase/functions" ] && [ -d "$DB_ZRODLO/packages" ]; then
-    tar -C "$DB_ZRODLO" --exclude node_modules --exclude '.env*' -cf - packages | tar -C "$DB_KAT" -xf -
+  db_odswiez "$DB_ZRODLO/supabase/templates" "$DB_KAT/supabase/templates"
+  db_odswiez "$DB_ZRODLO/supabase/functions" "$DB_KAT/supabase/functions"
+  if [ -d "$DB_ZRODLO/supabase/functions" ]; then
+    db_odswiez "$DB_ZRODLO/packages" "$DB_KAT/packages"
+  else
+    rm -rf "$DB_KAT/packages"
   fi
   cp "$DB_ZRODLO/supabase/config.toml" "$DB_KAT/supabase/config.toml"
   porty_do_configu "$DB_KAT" "$PROJEKT" "$DB_BAZA"
@@ -163,7 +189,7 @@ komenda_main() {
     db_wynik "$akcja" null null "$(jq -nc --arg k "$s" '{komenda:$k}')"
     return 0
   fi
-  wymagaj supabase docker
+  wymagaj supabase docker rsync
   z_limitem 30 docker info >/dev/null 2>&1 || die "$E_BRAK" "Docker nie działa (uruchom Docker Desktop)"
   # Kopię roboczą przebudowuje tylko komenda z blokadą; status bierze istniejącą.
   if [ "$akcja" != status ]; then
